@@ -53,7 +53,7 @@ app/
   db.py          connection, schema bootstrap, UTC clock
   sync.py        incremental corpus sync + ledger writes
   chapters.py    heading-heuristic chapter split + FTS chunking
-  fts/search.py  FTS5 and vector query paths
+  search.py      FTS5 and vector query paths
   vectors.py     .pxvec sidecar format, centered index, incremental rebuild
   embeddings.py  built-in hashing embedder; optional OpenAI-compatible remote
   api.py         FastAPI read models + POST /api/sync
