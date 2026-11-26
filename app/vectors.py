@@ -294,8 +294,8 @@ def rebuild_kind(
         else:
             todo.append((i, entry))
     if todo:
-        dim = _infer_dim(existing, embedder)
         try:
+            dim = _infer_dim(existing, embedder)
             fresh = embedder.embed(
                 [DOCUMENT_PREFIX + etext_by_id[e.id] for _, e in todo]
             )
@@ -333,7 +333,7 @@ def rebuild_kind(
 
 
 def _infer_dim(existing: VectorSet | None, embedder: embeddings.Embedder) -> int:
-    if existing is not None:
+    if existing is not None and existing.model == embedder.model:
         return existing.dim
     probe = embedder.embed(["dimension probe"])
     return len(probe[0])

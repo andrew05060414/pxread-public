@@ -73,7 +73,7 @@ $('q').addEventListener('submit', async (e) => {
   $('fts').innerHTML = fts.results?.length
     ? fts.results.map(r => `<div class="card"><div class="t">${esc(r.title)}</div>
         <div class="m">${esc(r.author ?? '')} · chunk ${r.chunk_ord}</div>
-        <div class="s">${r.snippet.replace(/«/g,'<span class="hit">').replace(/»/g,'</span>')}</div></div>`).join('')
+        <div class="s">${esc(r.snippet).replace(/«/g,'<span class="hit">').replace(/»/g,'</span>')}</div></div>`).join('')
     : '<p class="muted">no lexical hits</p>';
   $('vec').innerHTML = vec.degraded
     ? '<p class="muted">vector store not built (degraded to literal search upstream)</p>'

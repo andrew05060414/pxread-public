@@ -3,9 +3,11 @@
 - ``fts_search`` — SQLite FTS5 over text chunks (lexical, exact-term, ranked
   by bm25; snippets come from the external-content table).
 - ``vector_search`` — semantic neighbor lookup in the ``titles``/``tags``
-  ``.pxvec`` sidecars via the centered index. Missing vector files degrade to
-  an empty result plus ``degraded: true`` rather than an error — the same
-  fallback contract upstream uses when its embedding service is offline.
+  ``.pxvec`` sidecars via the centered index. Missing vector files, a stored
+  model that does not match the active embedder, or a dead embedding service
+  all degrade to an empty result plus ``degraded: true`` rather than an
+  error — the same fallback contract upstream uses when its embedding
+  service is offline.
 """
 from __future__ import annotations
 
@@ -56,9 +58,12 @@ def vector_search(
     min_z: float = 0.5,
 ) -> dict:
     vector_set = vectors.load_vector_set(vectors_dir, "titles")
-    if vector_set is None:
+    if vector_set is None or vector_set.model != embedder.model:
         return {"degraded": True, "results": [], "similar_tags": []}
-    q = embedder.embed([vectors.QUERY_PREFIX + query])[0]
+    try:
+        q = embedder.embed([vectors.QUERY_PREFIX + query])[0]
+    except embeddings.EmbeddingError:
+        return {"degraded": True, "results": [], "similar_tags": []}
     index = vectors.centered_index(vector_set)
     neighbors = index.search(q, limit=limit, min_z=min_z)
     work_ids = [n.entry.id for n in neighbors]
@@ -85,7 +90,7 @@ def vector_search(
     ]
     tag_set = vectors.load_vector_set(vectors_dir, "tags")
     similar_tags: list[dict] = []
-    if tag_set is not None:
+    if tag_set is not None and tag_set.model == embedder.model:
         for n in vectors.centered_index(tag_set).search(q, limit=8, min_z=min_z):
             similar_tags.append(
                 {"tag": n.entry.name, "score": round(n.score, 4), "z": round(n.z, 2)}
