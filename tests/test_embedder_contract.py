@@ -21,7 +21,7 @@ class StubImpl:
 
 
 class DeadImpl:
-    model = "dead-remote"
+    model = "builtin-hash-v1"
 
     def embed(self, texts):
         raise embeddings.EmbeddingError("connection refused")
