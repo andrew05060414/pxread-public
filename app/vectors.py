@@ -293,6 +293,9 @@ def rebuild_kind(
             reused += 1
         else:
             todo.append((i, entry))
+    # Computed once: a second probe outside the try below could fail and
+    # escape as an unhandled error from POST /api/sync.
+    dim = existing.dim if existing is not None and not todo else 0
     if todo:
         try:
             dim = _infer_dim(existing, embedder)
@@ -316,7 +319,7 @@ def rebuild_kind(
     out = VectorSet(
         kind=kind,
         model=embedder.model,
-        dim=_infer_dim(existing, embedder),
+        dim=dim,
         prefix=DOCUMENT_PREFIX,
         generated_at=utcnow(),
         entries=tuple(desired),
@@ -333,7 +336,8 @@ def rebuild_kind(
 
 
 def _infer_dim(existing: VectorSet | None, embedder: embeddings.Embedder) -> int:
-    if existing is not None and existing.model == embedder.model:
+    # An empty stored set says nothing about the model's real dimension.
+    if existing is not None and existing.model == embedder.model and existing.entries:
         return existing.dim
     probe = embedder.embed(["dimension probe"])
     return len(probe[0])

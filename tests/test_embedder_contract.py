@@ -52,3 +52,30 @@ def test_vector_search_degrades_on_model_mismatch(seeded, conn, data_dir):
     other = embeddings.Embedder(StubImpl(256, "completely-different-model"))
     out = search.vector_search(conn, data_dir / "vectors", other, "whale")
     assert out["degraded"] and out["results"] == []
+
+
+class FlakyImpl:
+    """Answers the first ``ok_calls`` embed calls, then the service dies."""
+
+    def __init__(self, dim, model, ok_calls):
+        self.dim, self.model, self.left = dim, model, ok_calls
+
+    def embed(self, texts):
+        if self.left <= 0:
+            raise embeddings.EmbeddingError("connection reset")
+        self.left -= 1
+        return [[1.0] + [0.0] * (self.dim - 1) for _ in texts]
+
+
+def test_model_switch_probes_dim_once(data_dir):
+    """A model switch probes the remote dimension once; a service that dies
+    right after the embed call must not surface from the file write."""
+    entries = [(1, "alpha", "alpha text"), (2, "beta", "beta text")]
+    vectors.rebuild_kind(data_dir / "vectors", "titles", entries,
+                         embeddings.Embedder(StubImpl(256, "builtin-hash-v1")))
+    # probe + embed succeed, any third call would fail
+    flaky = embeddings.Embedder(FlakyImpl(8, "remote-8d", ok_calls=2))
+    report = vectors.rebuild_kind(data_dir / "vectors", "titles", entries, flaky)
+    assert report["status"] == "rebuilt" and report["embedded"] == 2
+    vs = vectors.load_vector_set(data_dir / "vectors", "titles")
+    assert vs.dim == 8 and vs.model == "remote-8d"
