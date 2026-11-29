@@ -39,8 +39,11 @@ python -m app.serve     # http://localhost:8000
 - **Incremental sync** — `POST /api/sync` re-scans the corpus. Unchanged
   files produce no new revisions; edit a corpus text and sync again to watch
   one new `Revision` appear under the same `Edition`, its HEAD pointer move,
-  and the ledger record the delta. Remove a manifest entry and the work is
-  archived, never deleted.
+  and the ledger record the delta. Byte-only drift (CRLF vs LF, a BOM) is
+  `unchanged`. Remove a manifest entry and the work is archived, never
+  deleted. A file that can't be read (e.g. not UTF-8) is rolled back on its
+  own and listed as `failed` in the ledger; the other works still sync and
+  the run reports `"status": "failed"`.
 - **Incremental vector rebuild** — each `.pxvec` row stores a `text_hash` of
   its embedding input; only new or changed rows are re-embedded on rebuild
   (the sync report prints `reused` vs `embedded` counts).

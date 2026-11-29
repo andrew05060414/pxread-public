@@ -1,8 +1,10 @@
 """Text normalization and hashing.
 
 ``reader_text_hash`` fingerprints what the reader would see (normalized text),
-so cosmetic encoding/line-ending differences do not produce new revisions.
-``file_hash`` fingerprints the raw bytes on disk.
+so cosmetic byte differences — UTF-8 BOM, CRLF/CR vs LF, trailing whitespace,
+blank-line runs, Unicode compatibility forms — do not produce new revisions
+(sync compares it whenever ``file_hash`` differs). ``file_hash`` fingerprints
+the raw bytes on disk. Input must be UTF-8; other encodings fail the item.
 """
 from __future__ import annotations
 
@@ -30,6 +32,11 @@ def normalize_reader_text(text: str) -> str:
             if blank <= 1:
                 out.append("")
     return "\n".join(out).strip() + "\n"
+
+
+def decode_reader_text(raw: bytes) -> str:
+    """Strict UTF-8 (a leading BOM is dropped) → normalized reader text."""
+    return normalize_reader_text(raw.decode("utf-8-sig"))
 
 
 def sha256_text(text: str) -> str:

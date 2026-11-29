@@ -32,7 +32,9 @@ Foreign keys deliberately skip the `works → editions → revisions` cycle:
 mirroring the upstream choice to let the service layer own that CAS.
 
 One truth per fact: a normalized reader text is hashed once into
-`reader_text_hash` (encoding/line-ending drift doesn't mint new revisions);
+`reader_text_hash`; sync compares it whenever `file_hash` differs, so
+byte-only drift (CRLF/LF, a UTF-8 BOM, trailing whitespace) doesn't mint new
+revisions;
 a human-edited field is recorded once in `locked_fields` (JSON array) so
 automation can ask "is this field locked" instead of duplicating lock flags.
 
@@ -56,7 +58,8 @@ regenerated independently of the DB.
 ```
 manifest.json + corpus/*.txt
         │
-        ▼  sha256(file bytes)  ── same as HEAD file_hash? → "unchanged"
+        ▼  sha256(file bytes)  ── same as HEAD file_hash?        → "unchanged"
+        │  sha256(reader text) ── same as HEAD reader_text_hash? → "unchanged"
    external_id match?
         │ new        │ changed            │ missing from manifest
         ▼            ▼                    ▼
@@ -71,6 +74,13 @@ vectors rebuild (incremental)   text_hash diff ⇒ only changed rows re-embed
 
 Outcomes (`added`/`changed`/`unchanged`/`removed`/`failed`) are written per
 item into `sync_run_items`; the parent `sync_runs` row aggregates counters.
+Each entry runs inside its own SQLite savepoint: an entry that raises (missing
+file, not UTF-8, …) is rolled back completely — no work, edition or revision
+without content survives — and recorded as `failed` with the error in
+`detail`. The other entries still commit, the counters match the committed
+rows, and the run ends with `status = 'failed'`. An error outside the
+per-entry loop rolls back the whole pass and leaves a `failed` run with zero
+counters plus one `*` item carrying the error.
 Upstream, the same ledger pattern (`background_job_runs` +
 `background_job_run_items`) records every batch mutation.
 

@@ -6,13 +6,19 @@ A sync run:
 1. records a row in ``sync_runs`` (the audit ledger — every automated pass is
    reconstructable afterwards, including per-item outcomes);
 2. for each manifest entry hashes the file and compares it with the edition
-   HEAD's ``file_hash``:
+   HEAD's ``file_hash``, then (if the bytes differ) its ``reader_text_hash``:
    - new ``external_id``          → Work + Edition + first Revision
-   - same hash                    → ``unchanged``, nothing rewritten
-   - different hash               → a *new* Revision on the same Edition,
+   - same file hash               → ``unchanged``, nothing rewritten
+   - same reader text hash        → ``unchanged`` (byte-only drift such as
+                                    CRLF or a BOM never mints a revision)
+   - different reader text        → a *new* Revision on the same Edition,
                                     HEAD pointer moves, derived satellites
                                     (chapters, chunks, FTS) are rebuilt for
                                     the new HEAD only;
+   - entry raises (unreadable file, not UTF-8, …) → its savepoint is rolled
+                                    back, so it leaves no rows behind, and it
+                                    is recorded as ``failed`` with the reason;
+                                    the run continues and ends ``failed``;
    - DB work missing from the manifest → archived, never deleted;
 3. rebuilds the vector sidecars incrementally: rows whose embedding input did
    not change keep their stored vector.
@@ -168,9 +174,9 @@ def _apply_revision(
     parent_revision_id: int | None,
     entry: CorpusEntry,
     raw: bytes,
+    reader_text: str,
 ) -> int:
     file_hash = textnorm.sha256_bytes(raw)
-    reader_text = textnorm.normalize_reader_text(raw.decode("utf-8"))
     _write_storage(storage_dir, file_hash, raw)
     revision_id = conn.execute(
         """INSERT INTO revisions
@@ -248,20 +254,27 @@ def run_sync(
     embedder: embeddings.Embedder,
 ) -> dict:
     entries = load_manifest(corpus_dir)
+    conn.commit()  # start from a clean transaction boundary
     run_id = conn.execute(
         "INSERT INTO sync_runs (corpus_dir, started_at) VALUES (?, ?)",
         (str(corpus_dir), utcnow()),
     ).lastrowid
-    counts = {"added": 0, "changed": 0, "unchanged": 0, "removed": 0}
+    # The run row is durable on its own: whatever happens next, the ledger
+    # shows that this pass started.
+    conn.commit()
+    counts = {"added": 0, "changed": 0, "unchanged": 0, "removed": 0, "failed": 0}
     try:
         seen_external_ids: set[str] = set()
         for entry in entries:
+            # A failing entry stays "seen": it must not be archived just
+            # because this pass could not read its file.
             seen_external_ids.add(entry.external_id)
-            outcome = _sync_one(conn, corpus_dir, storage_dir, entry)
+            outcome, detail = _sync_one_isolated(conn, corpus_dir, storage_dir, entry)
             counts[outcome] += 1
             conn.execute(
-                "INSERT INTO sync_run_items (run_id, source_id, outcome) VALUES (?, ?, ?)",
-                (run_id, entry.source_id, outcome),
+                """INSERT INTO sync_run_items (run_id, source_id, outcome, detail)
+                   VALUES (?, ?, ?, ?)""",
+                (run_id, entry.source_id, outcome, detail),
             )
         for row in conn.execute(
             """SELECT id, external_source, external_id FROM works
@@ -280,9 +293,12 @@ def run_sync(
                        VALUES (?, ?, 'removed', 'archived: not in manifest')""",
                     (run_id, f"{row['external_source']}:{row['external_id']}"),
                 )
+        # Counters are written from the same tally as the item rows, so the
+        # ledger always matches what was committed. Any failed item marks the
+        # run failed; the successful items of that run are still committed.
         conn.execute(
             """UPDATE sync_runs SET finished_at = ?, works_seen = ?, added = ?,
-               changed = ?, unchanged = ?, removed = ?, status = 'success'
+               changed = ?, unchanged = ?, removed = ?, status = ?
                WHERE id = ?""",
             (
                 utcnow(),
@@ -291,11 +307,22 @@ def run_sync(
                 counts["changed"],
                 counts["unchanged"],
                 counts["removed"],
+                "failed" if counts["failed"] else "success",
                 run_id,
             ),
         )
         conn.commit()
-    except Exception:
+    except Exception as exc:
+        # Unexpected error outside the per-item isolation (e.g. the archive
+        # pass): discard everything uncommitted from this run so no partial
+        # state survives, then close the ledger row with zero counters —
+        # which is exactly what this run durably changed.
+        conn.rollback()
+        conn.execute(
+            """INSERT INTO sync_run_items (run_id, source_id, outcome, detail)
+               VALUES (?, '*', 'failed', ?)""",
+            (run_id, _error_detail(exc)),
+        )
         conn.execute(
             "UPDATE sync_runs SET finished_at = ?, status = 'failed' WHERE id = ?",
             (utcnow(), run_id),
@@ -304,7 +331,32 @@ def run_sync(
         raise
     vector_report = rebuild_vectors(conn, vectors_dir, embedder)
     return {"run_id": run_id, "works_seen": len(entries), **counts,
+            "status": "failed" if counts["failed"] else "success",
             "vectors": vector_report}
+
+
+def _error_detail(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {exc}"[:500]
+
+
+def _sync_one_isolated(
+    conn: sqlite3.Connection,
+    corpus_dir: Path,
+    storage_dir: Path,
+    entry: CorpusEntry,
+) -> tuple[str, str | None]:
+    """Run ``_sync_one`` inside a savepoint: a failing entry rolls back every
+    row it wrote (no half-built work, edition or revision) and is reported as
+    ``failed`` with the reason, while the rest of the run carries on."""
+    conn.execute("SAVEPOINT sync_item")
+    try:
+        result = _sync_one(conn, corpus_dir, storage_dir, entry)
+    except Exception as exc:
+        conn.execute("ROLLBACK TO SAVEPOINT sync_item")
+        conn.execute("RELEASE SAVEPOINT sync_item")
+        return "failed", _error_detail(exc)
+    conn.execute("RELEASE SAVEPOINT sync_item")
+    return result
 
 
 def _sync_one(
@@ -312,9 +364,11 @@ def _sync_one(
     corpus_dir: Path,
     storage_dir: Path,
     entry: CorpusEntry,
-) -> str:
+) -> tuple[str, str | None]:
     raw = (corpus_dir / entry.file).read_bytes()
     file_hash = textnorm.sha256_bytes(raw)
+    # Decode before touching the database: an unreadable file fails here.
+    reader_text = textnorm.decode_reader_text(raw)
     work = conn.execute(
         "SELECT * FROM works WHERE external_source = ? AND external_id = ?",
         (entry.external_source, entry.external_id),
@@ -351,9 +405,9 @@ def _sync_one(
         )
         _set_work_tags(conn, work_id, entry.tags)
         _apply_revision(
-            conn, storage_dir, work_id, edition_id, None, entry, raw
+            conn, storage_dir, work_id, edition_id, None, entry, raw, reader_text
         )
-        return "added"
+        return "added", None
 
     work_id = work["id"]
     if work["archived_at"] is not None:
@@ -382,10 +436,15 @@ def _sync_one(
         (entry.title, entry.description, author_id, entry.published_year, now, work_id),
     )
     _set_work_tags(conn, work_id, entry.tags)
-    if head is not None and head["file_hash"] == file_hash:
-        return "unchanged"
+    if head is not None:
+        if head["file_hash"] == file_hash:
+            return "unchanged", None
+        # Bytes differ but the reader would see the same text (line endings,
+        # BOM, trailing whitespace): cosmetic drift never mints a revision.
+        if head["reader_text_hash"] == textnorm.sha256_text(reader_text):
+            return "unchanged", "byte drift only; reader text unchanged"
     _apply_revision(
         conn, storage_dir, work_id, edition["id"], head["id"] if head else None,
-        entry, raw,
+        entry, raw, reader_text,
     )
-    return "changed"
+    return "changed", None
