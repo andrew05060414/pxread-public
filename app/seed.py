@@ -22,7 +22,9 @@ def main() -> int:
     )
     print(json.dumps(report, indent=2))
     conn.close()
-    return 0
+    # Failed entries are listed in the ledger (GET /api/sync/runs); signal
+    # them to scripts instead of exiting 0 on a partial seed.
+    return 1 if report["status"] == "failed" else 0
 
 
 if __name__ == "__main__":

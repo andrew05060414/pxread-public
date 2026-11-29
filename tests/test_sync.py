@@ -140,3 +140,37 @@ def test_failed_item_is_isolated_and_ledgered(conn, corpus_dir, data_dir, embedd
                           data_dir / "vectors", embedder)
     assert again["status"] == "success"
     assert (again["added"], again["unchanged"], again["failed"]) == (1, 2, 0)
+
+
+def test_unexpected_error_rolls_back_whole_pass(conn, corpus_dir, data_dir, embedder,
+                                                monkeypatch):
+    """An error outside per-entry isolation must not leave the entries that
+    already ran committed: the pass rolls back and the ledger says so."""
+    import pytest
+    from app import db, sync
+
+    real = sync._sync_one_isolated
+    calls = {"n": 0}
+
+    def boom(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("disk on fire")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sync, "_sync_one_isolated", boom)
+    with pytest.raises(RuntimeError):
+        sync.run_sync(conn, corpus_dir, data_dir / "storage",
+                      data_dir / "vectors", embedder)
+
+    fresh = db.connect(data_dir / "pxread.db")
+    try:
+        assert fresh.execute("SELECT COUNT(*) FROM works").fetchone()[0] == 0
+        assert fresh.execute("SELECT COUNT(*) FROM revisions").fetchone()[0] == 0
+        run = fresh.execute("SELECT * FROM sync_runs").fetchone()
+        assert run["status"] == "failed" and run["added"] == 0
+        items = [tuple(r) for r in fresh.execute(
+            "SELECT source_id, outcome FROM sync_run_items")]
+        assert items == [("*", "failed")]
+    finally:
+        fresh.close()

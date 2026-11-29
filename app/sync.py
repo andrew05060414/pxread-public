@@ -262,6 +262,10 @@ def run_sync(
     # The run row is durable on its own: whatever happens next, the ledger
     # shows that this pass started.
     conn.commit()
+    # Open the pass transaction explicitly so every per-entry savepoint is
+    # nested in it; otherwise the first SAVEPOINT would be outermost and its
+    # RELEASE would commit that entry on its own.
+    conn.execute("BEGIN")
     counts = {"added": 0, "changed": 0, "unchanged": 0, "removed": 0, "failed": 0}
     try:
         seen_external_ids: set[str] = set()
