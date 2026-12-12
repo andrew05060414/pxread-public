@@ -1,0 +1,112 @@
+{
+  "works": [
+    {
+      "source_id": "gutenberg:1342",
+      "file": "pride-and-prejudice.txt",
+      "title": "Pride and Prejudice",
+      "author": "Jane Austen",
+      "published_year": 1813,
+      "tags": ["romance", "society", "marriage", "regency england", "wit"],
+      "description": "Elizabeth Bennet navigates manners, marriage and misjudgment in Regency England."
+    },
+    {
+      "source_id": "gutenberg:2701",
+      "file": "moby-dick.txt",
+      "title": "Moby-Dick; or, The Whale",
+      "author": "Herman Melville",
+      "published_year": 1851,
+      "tags": ["sea", "whaling", "obsession", "adventure", "tragedy"],
+      "description": "Captain Ahab's monomaniacal hunt for the white whale across the world's oceans."
+    },
+    {
+      "source_id": "gutenberg:11",
+      "file": "alices-adventures-in-wonderland.txt",
+      "title": "Alice's Adventures in Wonderland",
+      "author": "Lewis Carroll",
+      "published_year": 1865,
+      "tags": ["fantasy", "nonsense", "childhood", "adventure", "dream"],
+      "description": "A girl falls down a rabbit hole into a world of logic-twisting nonsense."
+    },
+    {
+      "source_id": "gutenberg:84",
+      "file": "frankenstein.txt",
+      "title": "Frankenstein; or, The Modern Prometheus",
+      "author": "Mary Shelley",
+      "published_year": 1818,
+      "tags": ["gothic", "science", "creation", "horror", "ambition"],
+      "description": "A scientist animates a creature and recoils from what he has made."
+    },
+    {
+      "source_id": "gutenberg:345",
+      "file": "dracula.txt",
+      "title": "Dracula",
+      "author": "Bram Stoker",
+      "published_year": 1897,
+      "tags": ["gothic", "vampire", "horror", "epistolary", "transylvania"],
+      "description": "An epistolary hunt for Count Dracula from Transylvania to London."
+    },
+    {
+      "source_id": "gutenberg:1661",
+      "file": "adventures-of-sherlock-holmes.txt",
+      "title": "The Adventures of Sherlock Holmes",
+      "author": "Arthur Conan Doyle",
+      "published_year": 1892,
+      "tags": ["detective", "mystery", "crime", "victorian london", "short stories"],
+      "description": "Twelve cases of deduction with Sherlock Holmes and Dr. Watson."
+    },
+    {
+      "source_id": "gutenberg:1260",
+      "file": "jane-eyre.txt",
+      "title": "Jane Eyre",
+      "author": "Charlotte Brontë",
+      "published_year": 1847,
+      "tags": ["gothic", "romance", "governess", "coming-of-age", "victorian"],
+      "description": "An orphan governess insists on equality of soul at Thornfield Hall."
+    },
+    {
+      "source_id": "gutenberg:768",
+      "file": "wuthering-heights.txt",
+      "title": "Wuthering Heights",
+      "author": "Emily Brontë",
+      "published_year": 1847,
+      "tags": ["gothic", "romance", "revenge", "moors", "passion"],
+      "description": "Heathcliff's ferocious love and revenge across two generations on the moors."
+    },
+    {
+      "source_id": "gutenberg:98",
+      "file": "a-tale-of-two-cities.txt",
+      "title": "A Tale of Two Cities",
+      "author": "Charles Dickens",
+      "published_year": 1859,
+      "tags": ["revolution", "france", "sacrifice", "historical", "london paris"],
+      "description": "Sacrifice and resurrection in London and Paris during the French Revolution."
+    },
+    {
+      "source_id": "gutenberg:1400",
+      "file": "great-expectations.txt",
+      "title": "Great Expectations",
+      "author": "Charles Dickens",
+      "published_year": 1861,
+      "tags": ["coming-of-age", "class", "ambition", "victorian", "guilt"],
+      "description": "Pip's rise through class, fortune and conscience in Victorian England."
+    },
+    {
+      "source_id": "gutenberg:35",
+      "file": "the-time-machine.txt",
+      "title": "The Time Machine",
+      "author": "H. G. Wells",
+      "published_year": 1895,
+      "tags": ["science fiction", "time travel", "dystopia", "evolution", "far future"],
+      "description": "A Victorian scientist travels to the year 802,701 and finds humanity divided."
+    },
+    {
+      "source_id": "gutenberg:174",
+      "file": "the-picture-of-dorian-gray.txt",
+      "title": "The Picture of Dorian Gray",
+      "author": "Oscar Wilde",
+      "published_year": 1890,
+      "tags": ["aestheticism", "decadence", "portrait", "morality", "gothic"],
+      "description": "A portrait ages and records sin while its sitter stays young."
+    }
+  ]
+}
