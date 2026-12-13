@@ -17,6 +17,7 @@
   button { padding: .6rem 1.1rem; font-size: .95rem; border-radius: .5rem;
            border: 1px solid #8888; background: #4a6cf7; color: #fff; cursor: pointer; }
   button.ghost { background: transparent; color: inherit; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
   @media (max-width: 820px) { .cols { grid-template-columns: 1fr; } }
   .col h2 { font-size: .95rem; text-transform: uppercase; letter-spacing: .06em;
@@ -40,7 +41,7 @@
 <form id="q">
   <input type="text" name="q" placeholder="try: revenge on the moors · whale obsession · a tale of revolution" autofocus>
   <button type="submit">Search</button>
-  <button type="button" class="ghost" id="sync">Run sync</button>
+  <button type="button" class="ghost" id="sync" disabled title="Disabled by default — set PXREAD_PUBLIC_ENABLE_SYNC=1 to enable POST /api/sync">Run sync</button>
 </form>
 
 <div id="stats"></div>
@@ -56,9 +57,17 @@ const esc = (s) => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'
 
 async function stats() {
   const h = await fetch('/api/health').then(r => r.json());
+  const syncEnabled = Boolean(h.sync_enabled);
+  $('sync').disabled = !syncEnabled;
+  $('sync').title = syncEnabled
+    ? 'Re-scan corpus and rebuild changed vectors'
+    : 'Disabled by default — set PXREAD_PUBLIC_ENABLE_SYNC=1 to enable POST /api/sync';
+  const syncLabel = syncEnabled
+    ? 'sync: enabled'
+    : 'sync: disabled (set PXREAD_PUBLIC_ENABLE_SYNC=1)';
   $('stats').textContent =
     `${h.counts.works} works · ${h.counts.editions} editions · ${h.counts.revisions} revisions · ` +
-    `${h.counts.chapters} chapters · ${h.counts.chunks} fts chunks · embedder: ${h.embedder}`;
+    `${h.counts.chapters} chapters · ${h.counts.chunks} fts chunks · embedder: ${h.embedder} · ${syncLabel}`;
 }
 
 $('q').addEventListener('submit', async (e) => {
@@ -88,7 +97,12 @@ $('q').addEventListener('submit', async (e) => {
 
 $('sync').addEventListener('click', async () => {
   $('stats').textContent = 'syncing…';
-  const r = await fetch('/api/sync', {method: 'POST'}).then(r => r.json());
+  const res = await fetch('/api/sync', {method: 'POST'});
+  const r = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    $('stats').textContent = `sync unavailable (${res.status}): ${r.detail ?? res.statusText}`;
+    return;
+  }
   $('stats').textContent =
     `sync run ${r.run_id}: ${r.works_seen} seen — ${r.added} added, ${r.changed} changed, ` +
     `${r.unchanged} unchanged, ${r.removed} removed · vectors: ` +

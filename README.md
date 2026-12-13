@@ -20,6 +20,8 @@ docker compose up --build
 On first boot the container creates the schema, ingests the bundled corpus
 (12 public-domain novels), builds the FTS5 index and the vector sidecars,
 then serves a small demo page that runs both retrieval paths side by side.
+By default, Docker runs the app as a non-root user (`app`), binds port `8000`
+only to `127.0.0.1` on the host, and keeps `POST /api/sync` disabled.
 
 Local, without Docker:
 
@@ -27,7 +29,7 @@ Local, without Docker:
 python -m venv .venv && . .venv/bin/activate   # or .venv\Scripts\activate
 pip install -r requirements.txt
 python -m app.seed      # build data/pxread.db + storage/ + vectors/
-python -m app.serve     # http://localhost:8000
+python -m app.serve     # http://127.0.0.1:8000 (override via PXREAD_PUBLIC_HOST / PXREAD_PUBLIC_PORT)
 ```
 
 ## What to try
@@ -36,7 +38,12 @@ python -m app.serve     # http://localhost:8000
   `/api/search/fts` (SQLite FTS5 over ~2,000 body chunks, bm25-ranked, with
   snippets) and `/api/search/vector` (centered-cosine neighbor search in the
   `titles`/`tags` `.pxvec` sidecars).
-- **Incremental sync** — `POST /api/sync` re-scans the corpus. Unchanged
+- **Incremental sync** — `POST /api/sync` is **disabled by default** (returns
+  HTTP `403`, and the "Run sync" button in the demo page stays disabled) so a
+  running demo starts read-only. Set `PXREAD_PUBLIC_ENABLE_SYNC=1` (in
+  `docker-compose.yml` or before `python -m app.serve`) to opt in; first-boot
+  container seeding and `python -m app.seed` do not require it. Once enabled,
+  `POST /api/sync` re-scans the corpus. Unchanged
   files produce no new revisions; edit a corpus text and sync again to watch
   one new `Revision` appear under the same `Edition`, its HEAD pointer move,
   and the ledger record the delta. Byte-only drift (CRLF vs LF, a BOM) is

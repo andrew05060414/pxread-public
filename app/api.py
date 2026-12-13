@@ -38,7 +38,12 @@ def health():
             t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
             for t in ("works", "editions", "revisions", "chapters", "chunks", "tags")
         }
-    return {"status": "ok", "embedder": embedder.model, "counts": counts}
+    return {
+        "status": "ok",
+        "embedder": embedder.model,
+        "sync_enabled": settings.enable_sync,
+        "counts": counts,
+    }
 
 
 @app.get("/api/works")
@@ -105,7 +110,7 @@ def work_detail(work_id: int):
 
 
 @app.get("/api/search/fts")
-def fts(q: str = Query(min_length=1), limit: int = 10):
+def fts(q: str = Query(min_length=1), limit: int = Query(default=10, ge=1, le=100)):
     with _conn() as conn:
         try:
             return {"query": q, "results": search.fts_search(conn, q, limit)}
@@ -114,13 +119,18 @@ def fts(q: str = Query(min_length=1), limit: int = 10):
 
 
 @app.get("/api/search/vector")
-def vector(q: str = Query(min_length=1), limit: int = 10):
+def vector(q: str = Query(min_length=1), limit: int = Query(default=10, ge=1, le=100)):
     with _conn() as conn:
         return {"query": q, **search.vector_search(conn, settings.vectors_dir, embedder, q, limit)}
 
 
 @app.post("/api/sync")
 def run_sync():
+    if not settings.enable_sync:
+        raise HTTPException(
+            status_code=403,
+            detail="POST /api/sync is disabled by default; set PXREAD_PUBLIC_ENABLE_SYNC=1 to enable.",
+        )
     with _conn() as conn:
         return sync.run_sync(
             conn, settings.corpus_dir, settings.storage_dir, settings.vectors_dir, embedder
@@ -128,7 +138,7 @@ def run_sync():
 
 
 @app.get("/api/sync/runs")
-def sync_runs(limit: int = 10):
+def sync_runs(limit: int = Query(default=10, ge=1, le=100)):
     with _conn() as conn:
         runs = [
             dict(r)
