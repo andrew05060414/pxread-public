@@ -2,12 +2,13 @@ services:
   pxread-public:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - pxread-public-data:/data
-    # Optional: real semantic embeddings instead of the built-in lexical one.
-    # Point at any OpenAI-compatible embeddings endpoint:
+    # Optional: opt in to POST /api/sync (disabled by default) and/or configure
+    # real semantic embeddings via any OpenAI-compatible embeddings endpoint:
     # environment:
+    #   PXREAD_PUBLIC_ENABLE_SYNC: "1"
     #   PXREAD_PUBLIC_EMBEDDING_URL: http://host.docker.internal:port/v1/embeddings
     #   PXREAD_PUBLIC_EMBEDDING_MODEL: your-model-name
 
